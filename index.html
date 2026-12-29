@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sri Balaji daily calculator</title>
+<meta name="claude:search" content="A daily sales calculator for Sri Balaji Dairy Products. Type quantities of bakery and dairy items to see sales, vendor payment and margin, edit rates, and look back at past days. Looks like a ledger.">
+<style>
+:root{color-scheme:light;--bg:#fbfaf5;--fg:#1b2440;--mute:#59617a;--line:#c9d2e6;--ink:#1e3a8a;--on:#fff;--field:#fff;--good:#17663a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121726;--fg:#e8ebf5;--mute:#a3abc4;--line:#323c5c;--ink:#9db4ff;--on:#121726;--field:#1b2236;--good:#7fd6a0}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121726;--fg:#e8ebf5;--mute:#a3abc4;--line:#323c5c;--ink:#9db4ff;--on:#121726;--field:#1b2236;--good:#7fd6a0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:520px;margin:auto;padding:12px 12px 190px}
+h1{font:700 1.35rem Georgia,serif;color:var(--ink);margin:4px 0 10px;text-align:center;border-bottom:3px double var(--ink);padding-bottom:8px}
+h2{font:700 1.1rem Georgia,serif;color:var(--ink);margin:20px 0 4px}
+.bar{display:flex;gap:8px}
+input,button{font:inherit;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--on)}
+:focus-visible{outline:2px solid var(--ink)}
+.bar>*{flex:1}
+.row{display:grid;grid-template-columns:1fr 84px 80px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.row.edit{grid-template-columns:1fr 76px 76px}
+.row small{display:block;color:var(--mute);font-size:.8rem}
+.row input{width:100%;text-align:right}
+.amt{text-align:right;font-weight:600;color:var(--good)}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--field);border-top:3px double var(--ink);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+dl{display:grid;grid-template-columns:1fr auto;max-width:496px;margin:auto;gap:2px 12px}
+dd{margin:0;text-align:right;font-weight:600}
+.big{font-size:1.4rem;color:var(--good);font-weight:700}
+#warn{color:var(--mute);font-size:.85rem}
+#hist button{display:block;width:100%;text-align:left;margin-top:6px}
+#login{display:grid;gap:8px;margin-top:20px}[hidden]{display:none!important}
+</style></head><body>
+<main>
+<h1>Sri Balaji Dairy Products</h1>
+<form id="login"><input id="em" type="email" placeholder="Email" autocomplete="username" required><input id="pw" type="password" placeholder="Password" autocomplete="current-password" required><button>Sign in</button></form>
+<p id="warn" role="status"></p>
+<div id="app" hidden>
+<div class="bar"><input type="date" id="date" aria-label="Date"><button id="edit" aria-pressed="false">Edit prices</button><button id="out">Sign out</button></div>
+<div id="list"></div><h2>Past days</h2><div id="hist"></div></div>
+</main>
+<footer id="foot" hidden><dl><dt>Sales</dt><dd id="s"></dd><dt>Pay vendor</dt><dd id="v"></dd><dt class="big">Your margin</dt><dd class="big" id="m"></dd></dl></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Paste your two values here
+const URL_='https://fmetocgnvfmptwpjsecg.supabase.co', KEY_='sb_publishable_BsBDIE8z8WyFtd4zZ8koWA_-7DD8YwP';
+const items={Bakery:[['B1','2 Pc Bun'],['B2','Bread 200g'],['B3','Bread 300g'],['B4','Bread 400g'],['B5','Fine Biscuit'],['B6','Rusk'],['B7','Cream Bun'],['B8','Brown Bread'],['B9','Mini Bun'],['B10','Osmania Biscuit'],['B11','Fruit Bread'],['B12','Bada Pav'],['B13','D.M Bread'],['B14','Dil Pasand'],['B15','Pow Bun']],
+Dairy:[['D1','BM I'],['D2','CM I'],['D3','BM II'],['D4','CM II'],['D5','Paneer I'],['D6','Paneer II'],['D7','Curd B I'],['D8','Curd B II'],['D9','Kowa'],['D10','Butter'],['D11','Malai'],['D12','Milk Cream'],['D13','CM Ghee 100g'],['D14','CM Ghee 250g'],['D15','CM Ghee 500g'],['D16','Adar BM'],['D17','Adar CM']]};
+const all=Object.values(items).flat(),$=id=>document.getElementById(id);
+let db,st={p:{},d:{}},editing=false,err='';
+const now=()=>{const n=new Date();return new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let day=now();$('date').value=day;
+const rec=d=>st.d[d]||{q:{},p:{}};
+const price=(d,id)=>rec(d).p[id]||st.p[id]||[null,null];
+const has=v=>typeof v==='number';
+const rs=n=>'₹'+(n/100).toLocaleString('en-IN',{maximumFractionDigits:2});
+function totals(d){let s=0,v=0,miss=[];for(const [id,q] of Object.entries(rec(d).q)){if(!q)continue;const [b,x]=price(d,id);if(!has(b)||!has(x)){miss.push(id);continue}s+=Math.round(q*x*100);v+=Math.round(q*b*100)}return{s,v,m:s-v,miss}}
+async function every(t){let out=[];for(let i=0;;i+=1000){const {data,error}=await db.from(t).select('*').order('item').order(t==='entries'?'day':'item').range(i,i+999);if(error)throw error;out=out.concat(data);if(data.length<1000)return out}}
+const num=v=>v===null?null:Number(v);
+async function load(){try{const [p,e]=await Promise.all([every('prices'),every('entries')]);st={p:{},d:{}};
+for(const r of p)st.p[r.item]=[num(r.buy),num(r.sell)];
+for(const r of e){const d=st.d[r.day]||(st.d[r.day]={q:{},p:{}});d.q[r.item]=num(r.qty);d.p[r.item]=[num(r.buy),num(r.sell)]}
+err=p.length?'':'No prices visible. Check the emails in setup.sql.';draw()}catch(x){$('warn').textContent='Could not load: '+x.message}}
+function refresh(){const t=totals(day);$('s').textContent=rs(t.s);$('v').textContent=rs(t.v);$('m').textContent=rs(t.m);
+$('warn').textContent=err||(t.miss.length?'Add both prices for '+t.miss.join(', ')+'.':editing?'Buy price, then sell price.':'');
+if(!editing)for(const [id] of all){const el=$('a'+id);if(!el)continue;const q=rec(day).q[id],[b,x]=price(day,id);el.textContent=q&&has(b)&&has(x)?rs(Math.round(q*x*100)-Math.round(q*b*100)):''}
+history()}
+function history(){const days=Object.keys(st.d).filter(d=>Object.values(st.d[d].q).some(Boolean)).sort().reverse();
+const month=days.filter(d=>d.slice(0,7)===day.slice(0,7)).reduce((n,d)=>n+totals(d).m,0);
+$('hist').textContent='';const p=document.createElement('p');p.textContent='Margin for '+day.slice(0,7)+': '+rs(month);$('hist').append(p);
+for(const d of days.slice(0,62)){const t=totals(d),b=document.createElement('button');b.textContent=d+': sales '+rs(t.s)+', vendor '+rs(t.v)+', margin '+rs(t.m);b.onclick=()=>{day=$('date').value=d;draw();scrollTo(0,0)};$('hist').append(b)}}
+function draw(){$('list').innerHTML=Object.entries(items).map(([g,a])=>'<h2>'+g+'</h2>'+a.map(([id,n])=>{const [b,x]=price(day,id),f=(k,v,l)=>`<input inputmode="decimal" data-id="${id}" data-k="${k}" value="${has(v)?v:''}" placeholder="${l}" aria-label="${n} ${l}">`;
+if(editing)return `<div class="row edit"><span>${id} ${n}</span>${f(0,b,'Buy')}${f(1,x,'Sell')}</div>`;
+if(!has(b)&&!has(x))return'';
+return `<div class="row"><span>${id} ${n}<small>Buy ${b??'?'}, sell ${x??'?'}</small></span>${f('q',rec(day).q[id],'Qty')}<span class="amt" id="a${id}"></span></div>`}).join('')).join('');refresh()}
+function apply(el){const {id,k}=el.dataset,v=parseFloat(el.value.replace(',','.')),n=v>=0?v:null;
+const r=st.d[day]||(st.d[day]={q:{},p:{}}),p=price(day,id).slice();
+if(k==='q')r.q[id]=n;else p[k]=n;r.p[id]=p;if(k!=='q'&&day>=now())st.p[id]=p.slice();refresh();return{id,k,r,p}}
+$('list').addEventListener('input',e=>apply(e.target));
+$('list').addEventListener('change',async e=>{const {id,k,r,p}=apply(e.target),d=day;
+let {error}=await db.from('entries').upsert({day:d,item:id,qty:r.q[id]??null,buy:p[0],sell:p[1]});
+if(!error&&k!=='q'&&d>=now())({error}=await db.from('prices').upsert({item:id,buy:p[0],sell:p[1]}));
+err=error?'NOT SAVED: '+error.message+'. Check internet and type it again.':'';refresh()});
+$('date').onchange=e=>{day=e.target.value||now();e.target.value=day;load()};
+$('edit').onclick=()=>{editing=!editing;$('edit').setAttribute('aria-pressed',editing);$('edit').textContent=editing?'Done':'Edit prices';draw()};
+function show(on){$('login').hidden=on;$('app').hidden=$('foot').hidden=!on;if(on)load()}
+if(URL_.startsWith('PASTE'))$('warn').textContent='Setup needed: add your Supabase URL and key in this file.';
+else{db=supabase.createClient(URL_,KEY_);db.auth.getSession().then(({data})=>show(!!data.session));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('app').hidden&&document.activeElement.tagName!=='INPUT')load()});}
+$('login').onsubmit=async e=>{e.preventDefault();if(!db)return;const {error}=await db.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});if(error)$('warn').textContent=error.message;else{$('pw').value='';show(true)}};
+$('out').onclick=async()=>{await db.auth.signOut();location.reload()};
+</script></body></html>
