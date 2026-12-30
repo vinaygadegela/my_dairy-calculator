@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Balaji Dairy">
+<meta name="theme-color" content="#1e3a8a">
 <title>Sri Balaji daily calculator</title>
 <meta name="claude:search" content="A daily sales calculator for Sri Balaji Dairy Products. Type quantities of bakery and dairy items to see sales, vendor payment and margin, edit rates, and look back at past days. Looks like a ledger.">
 <style>
@@ -68,7 +72,7 @@ history()}
 function history(){const days=Object.keys(st.d).filter(d=>Object.values(st.d[d].q).some(Boolean)).sort().reverse();
 const month=days.filter(d=>d.slice(0,7)===day.slice(0,7)).reduce((n,d)=>n+totals(d).m,0);
 $('hist').textContent='';const p=document.createElement('p');p.textContent='Margin for '+day.slice(0,7)+': '+rs(month);$('hist').append(p);
-for(const d of days.slice(0,62)){const t=totals(d),b=document.createElement('button');b.textContent=d+': sales '+rs(t.s)+', vendor '+rs(t.v)+', margin '+rs(t.m);b.onclick=()=>{day=$('date').value=d;draw();scrollTo(0,0)};$('hist').append(b)}}
+for(const d of days.slice(0,90)){const t=totals(d),b=document.createElement('button');b.textContent=d+': sales '+rs(t.s)+', vendor '+rs(t.v)+', margin '+rs(t.m);b.onclick=()=>{day=$('date').value=d;draw();scrollTo(0,0)};$('hist').append(b)}}
 function draw(){$('list').innerHTML=Object.entries(items).map(([g,a])=>'<h2>'+g+'</h2>'+a.map(([id,n])=>{const [b,x]=price(day,id),f=(k,v,l)=>`<input inputmode="decimal" data-id="${id}" data-k="${k}" value="${has(v)?v:''}" placeholder="${l}" aria-label="${n} ${l}">`;
 if(editing)return `<div class="row edit"><span>${id} ${n}</span>${f(0,b,'Buy')}${f(1,x,'Sell')}</div>`;
 if(!has(b)&&!has(x))return'';
@@ -89,4 +93,5 @@ else{db=supabase.createClient(URL_,KEY_);db.auth.getSession().then(({data})=>sho
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('app').hidden&&document.activeElement.tagName!=='INPUT')load()});}
 $('login').onsubmit=async e=>{e.preventDefault();if(!db)return;const {error}=await db.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});if(error)$('warn').textContent=error.message;else{$('pw').value='';show(true)}};
 $('out').onclick=async()=>{await db.auth.signOut();location.reload()};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
